@@ -1,6 +1,6 @@
-// Офлайн-режим: сначала сеть (чтобы обновления подтягивались), при отсутствии сети — кэш.
-const CACHE = 'morse-trainer-v1';
-const FILES = ['./', 'index.html', 'style.css', 'js/words.js', 'js/morse.js', 'js/engine.js', 'js/app.js',
+﻿// Офлайн-режим: сначала сеть (чтобы обновления подтягивались), при отсутствии сети — кэш.
+const CACHE = 'morse-trainer-v2';
+const FILES = ['./', 'index.html', 'style.css', 'words.js', 'morse.js', 'engine.js', 'app.js',
   'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
