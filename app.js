@@ -443,8 +443,9 @@ function ListenLesson(level, sub) {
 
   let answerHTML = '';
   if (sub === 'choice') answerHTML = `<div class="choices"></div>`;
-  else if (sub === 'words') answerHTML = `<form class="wform"><input class="winput" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="что услышал?"><button class="big">OK</button></form>`;
+  else if (sub === 'words') answerHTML = `<form class="wform"><input class="winput" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" placeholder="что услышал?"><button class="big keepfocus">OK</button></form>`;
   else answerHTML = `<div class="keygrid">${known.map(c => `<button class="kg" data-ch="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+  const speedHTML = sub === 'words' ? `<div class="spd"><span>Скорость</span><button class="keepfocus sdn" aria-label="Медленнее">−</button><b class="sval"></b><button class="keepfocus sup" aria-label="Быстрее">+</button></div>` : '';
 
   app.innerHTML = `<div class="screen lesson listen">
     ${topbar(`Приём · ${SUB_NAMES[sub]} · ур. ${level} <span class="newch">+${nc.map(esc).join(' ')}</span>`, `<div class="count"></div><button class="hint-btn" title="Подсказка (Tab)">Азбука</button>`)}
@@ -461,7 +462,7 @@ function ListenLesson(level, sub) {
           ${sub === 'fast' ? '<div class="tbar"><i></i></div>' : ''}
           <div class="feedback">&nbsp;</div>
           ${answerHTML}
-          <div class="row actions"><button class="replay">↻ Повторить <small>Пробел</small></button></div>
+          <div class="row actions"><button class="replay keepfocus">↻ Повторить <small>Пробел</small></button>${speedHTML}</div>
         </div>
       </main>
       <aside class="hint-panel">${hintPanelHTML(L, known, nc)}</aside>
@@ -469,6 +470,21 @@ function ListenLesson(level, sub) {
   </div>`;
   bindHint(L);
   const root = $('.lesson'), disp = $('.ldisp'), fb = $('.feedback'), elCount = $('.count');
+  // На телефоне нажатие кнопки забирает фокус у поля ввода и прячет клавиатуру.
+  // Не даём кнопкам забирать фокус, а после нажатия возвращаем его в поле.
+  const winput = $('.winput');
+  $$('.keepfocus').forEach(b => {
+    ['pointerdown', 'mousedown'].forEach(ev => b.addEventListener(ev, e => { if (winput && document.activeElement === winput) e.preventDefault(); }, { passive: false }));
+    b.addEventListener('click', () => { if (winput) winput.focus({ preventScroll: true }); });
+  });
+  const wpm = () => sub === 'words' ? [S.wordsCharWpm, S.wordsEffWpm] : [S.charWpm, S.effWpm];
+  const showSpeed = () => { const v = $('.sval'); if (v) v.textContent = `${S.wordsEffWpm}/${S.wordsCharWpm} WPM`; };
+  const changeSpeed = d => {
+    S.wordsEffWpm = Math.max(3, Math.min(40, S.wordsEffWpm + d));
+    if (S.wordsEffWpm > S.wordsCharWpm) S.wordsCharWpm = S.wordsEffWpm;
+    save(); showSpeed();
+  };
+  if (sub === 'words') { $('.sdn').onclick = () => changeSpeed(-1); $('.sup').onclick = () => changeSpeed(1); showSpeed(); }
   $$('.ic').forEach(b => b.onclick = () => Snd.play(b.dataset.ch, L));
   (async () => {
     for (let i = 0; i < 2; i++) for (const c of nc) { if (!(await Snd.play(c, L))) return; await new Promise(r => later(r, 450)); }
@@ -494,7 +510,8 @@ function ListenLesson(level, sub) {
     clearTimeout(fastTimer);
     const bar = $('.tbar i');
     if (bar) { bar.style.transition = 'none'; bar.style.width = '100%'; }
-    const done = await Snd.play(item, L);
+    const [cw, ew] = wpm();
+    const done = await Snd.play(item, L, cw, ew);
     if (!done || answered) return;
     tReady = performance.now();
     if (sub === 'fast') {
@@ -515,7 +532,8 @@ function ListenLesson(level, sub) {
       $('.choices').innerHTML = shuffle([item, ...others]).map(c => `<button class="kg" data-ch="${esc(c)}">${esc(c)}</button>`).join('');
       $$('.choices .kg').forEach(b => b.onclick = () => answer(b.dataset.ch));
     }
-    if (sub === 'words') { const i = $('.winput'); i.value = ''; i.disabled = false; i.focus(); }
+    // поле не отключаем между словами, иначе iPhone прячет клавиатуру
+    if (sub === 'words') { winput.value = ''; winput.focus({ preventScroll: true }); }
     later(playItem, 350);
   }
   function answer(raw) {
@@ -540,7 +558,6 @@ function ListenLesson(level, sub) {
     if (ok) { fb.innerHTML = `верно · ${(rt / 1000).toFixed(2)} с`; fb.className = 'feedback ok'; }
     else { fb.innerHTML = ans ? `твой ответ: <b>${esc(ans)}</b>` : 'нет ответа'; fb.className = 'feedback bad'; }
     $$('.kg').forEach(b => { if (b.dataset.ch === item) b.classList.add('right'); else if (b.dataset.ch === ans) b.classList.add('wrong'); });
-    if (sub === 'words') $('.winput').disabled = true;
     later(() => { $$('.kg').forEach(b => b.classList.remove('right', 'wrong')); next(); }, ok ? 700 : 1900);
   }
   const replay = () => {
@@ -550,7 +567,7 @@ function ListenLesson(level, sub) {
   };
   $('.replay').onclick = replay;
   $$('.keygrid .kg').forEach(b => b.onclick = () => answer(b.dataset.ch));
-  if (sub === 'words') $('.wform').onsubmit = e => { e.preventDefault(); answer($('.winput').value); };
+  if (sub === 'words') $('.wform').onsubmit = e => { e.preventDefault(); answer(winput.value); winput.focus({ preventScroll: true }); };
 
   bindBack(() => show(Levels, 'listen'));
   const prev = screenKeys;
@@ -850,6 +867,8 @@ function Settings() {
     <h3>Звук</h3>
     ${rng('charWpm', 'Скорость знаков', 5, 40, 1, ' WPM', 'с какой скоростью звучит каждый знак (метод Коха: 18–20)')}
     ${rng('effWpm', 'Общая скорость (Фарнсворт)', 3, 40, 1, ' WPM', 'паузы между знаками растягиваются до этой скорости')}
+    ${rng('wordsCharWpm', 'Приём слов: скорость знаков', 5, 40, 1, ' WPM', 'только для режима «Слова»')}
+    ${rng('wordsEffWpm', 'Приём слов: общая скорость', 3, 40, 1, ' WPM', 'меняется и кнопками − / + прямо в уроке')}
     ${rng('tone', 'Тон', 300, 1000, 10, ' Гц')}
     ${rng('volume', 'Громкость', 0, 1, 0.05)}
     ${chk('sidetone', 'Звук ключа (самоконтроль)')}
@@ -871,6 +890,8 @@ function Settings() {
       S[k] = +inp.value;
       if (k === 'effWpm' && S.effWpm > S.charWpm) { S.charWpm = S.effWpm; syncRange('charWpm'); }
       if (k === 'charWpm' && S.effWpm > S.charWpm) { S.effWpm = S.charWpm; syncRange('effWpm'); }
+      if (k === 'wordsEffWpm' && S.wordsEffWpm > S.wordsCharWpm) { S.wordsCharWpm = S.wordsEffWpm; syncRange('wordsCharWpm'); }
+      if (k === 'wordsCharWpm' && S.wordsEffWpm > S.wordsCharWpm) { S.wordsEffWpm = S.wordsCharWpm; syncRange('wordsEffWpm'); }
       out.textContent = S[k] + unit;
       if (k === 'volume') Snd.vol();
       if (k === 'keyWpm' || k === 'dashMs') Key.resetSpeed();
